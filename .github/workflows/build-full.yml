@@ -1,0 +1,70 @@
+name: Build ZeroClaw (Full Features, Bookworm amd64)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch: # Memungkinkan menjalankan workflow secara manual
+
+jobs:
+  build-full:
+    # Menjalankan job di dalam container Debian Bookworm dengan Rust
+    # Ini memastikan target build adalah Debian Bookworm amd64.
+    runs-on: ubuntu-latest
+    container:
+      image: rust:1.92-slim-bookworm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (Bookworm)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libssl-dev \
+            libudev-dev \
+            chromium \
+            chromium-driver \
+            curl \
+            ca-certificates \
+            git
+
+      - name: Install Node.js 20 (for dashboard/web assets)
+        run: |
+          curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+          apt-get install -y nodejs
+          node --version
+
+      # (Opsional) Pastikan toolchain Rust yang digunakan adalah versi yang diinginkan.
+      # Container sudah menyertakan Rust, tetapi action ini memudahkan pengelolaan versi.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.92.0
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Cargo dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          # Cache dipisahkan berdasarkan checksum Cargo.lock untuk efisiensi
+          key: ${{ runner.os }}-cargo-bookworm-${{ hashFiles('**/Cargo.lock') }}
+          cache-on-failure: true
+
+      - name: Build with full features (ci-all)
+        run: |
+          cargo build --release --locked --features ci-all
+
+      - name: Verify binary
+        run: |
+          ./target/release/zeroclaw --version
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeroclaw-full-bookworm-amd64
+          path: target/release/zeroclaw
+          retention-days: 7
