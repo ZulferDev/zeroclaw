@@ -5,15 +5,14 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
-  workflow_dispatch: # Memungkinkan menjalankan workflow secara manual
+  workflow_dispatch:
 
 jobs:
   build-full:
-    # Menjalankan job di dalam container Debian Bookworm dengan Rust
-    # Ini memastikan target build adalah Debian Bookworm amd64.
     runs-on: ubuntu-latest
     container:
-      image: rust:1.92-slim-bookworm
+      # ✅ Diperbaiki: gunakan Rust 1.96.1 (atau 1.99.1) yang memenuhi MSRV proyek
+      image: rust:1.96.1-slim-bookworm
 
     steps:
       - name: Checkout repository
@@ -39,18 +38,15 @@ jobs:
           apt-get install -y nodejs
           node --version
 
-      # (Opsional) Pastikan toolchain Rust yang digunakan adalah versi yang diinginkan.
-      # Container sudah menyertakan Rust, tetapi action ini memudahkan pengelolaan versi.
-      - name: Install Rust toolchain
+      - name: Install Rust toolchain (ensure exact version)
         uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.96.1
           targets: x86_64-unknown-linux-gnu
 
       - name: Cache Cargo dependencies
         uses: swatinem/rust-cache@v2
         with:
-          # Cache dipisahkan berdasarkan checksum Cargo.lock untuk efisiensi
           key: ${{ runner.os }}-cargo-bookworm-${{ hashFiles('**/Cargo.lock') }}
           cache-on-failure: true
 
