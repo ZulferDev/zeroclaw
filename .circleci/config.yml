@@ -1,0 +1,71 @@
+version: 2.1
+
+jobs:
+  build-full-bookworm:
+    docker:
+      # Image resmi Rust yang sudah berbasis Debian Bookworm (amd64)
+      # Referensi: https://deepwiki.com/influxdata/influxdb/7.1-docker-deployment
+      - image: rust:1.92-slim-bookworm
+    resource_class: large # Build full fitur membutuhkan CPU/RAM lebih
+    steps:
+      - checkout
+
+      # 1. Instal dependensi sistem untuk kompilasi native & fitur opsional
+      #    (build-essential, SSL, udev, browser automation, dll.)
+      - run:
+          name: Install System Dependencies (Bookworm)
+          command: |
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              build-essential \
+              pkg-config \
+              libssl-dev \
+              libudev-dev \
+              chromium \
+              chromium-driver \
+              curl \
+              ca-certificates \
+              git
+
+      # 2. Instal Node.js 20 (dibutuhkan untuk dashboard web ZeroClaw)
+      - run:
+          name: Install Node.js 20
+          command: |
+            curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+            apt-get install -y nodejs
+            node --version
+
+      # 3. Cache dependensi Cargo (registry, git, dan target) untuk build berikutnya
+      - restore_cache:
+          keys:
+            - v1-cargo-bookworm-{{ checksum "Cargo.lock" }}
+            - v1-cargo-bookworm-
+
+      # 4. Build dengan meta-fitur `ci-all` (mengaktifkan semua fitur)
+      - run:
+          name: Build Full Feature (ci-all) on Bookworm amd64
+          command: cargo build --release --locked --features ci-all
+
+      # 5. Simpan cache setelah build sukses
+      - save_cache:
+          key: v1-cargo-bookworm-{{ checksum "Cargo.lock" }}
+          paths:
+            - ~/.cargo/registry
+            - ~/.cargo/git
+            - target
+
+      # 6. Simpan binary sebagai artifact
+      - store_artifacts:
+          path: target/release/zeroclaw
+          destination: zeroclaw-full-bookworm-amd64
+
+      # 7. Verifikasi binary
+      - run:
+          name: Verify Binary
+          command: ./target/release/zeroclaw --version
+
+workflows:
+  version: 2
+  build-full-workflow:
+    jobs:
+      - build-full-bookworm
